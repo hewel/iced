@@ -99,15 +99,48 @@ The application's separate device creation path requires its own integration.
   suppress native texture discard during panic unwinding; this is not a native
   cleanup guarantee. Custom compositor surface operations and independent/raw
   primitive submissions must acquire the same gate themselves.
-- Submission callbacks can run while the guard is held: CPU-only wake/send, no
-  native queue calls or gate reentry. Device polling, mpv API calls, termination,
-  and thread joins stay **outside** the guard. The application owns the enabled
-  device feature chain and must retain native device/queue/image resources until
+- Submission callbacks can run while the guard is held: CPU-only, nonblocking
+  wake/send, no native queue calls or gate reentry. Device polling, mpv API calls,
+  termination, and thread joins stay **outside** the guard. The application owns
+  the enabled device feature chain and must retain native device/queue/image resources until
   mpv shutdown and outstanding GPU work are complete. A guard is not a GPU fence.
 - Ordinary `run` still constructs the default compositor; `Engine::new` installs
   no hook. There is no global gate registry. The stock `Rgb10a2Unorm` /
   `Rgb10a2Uint` format blacklist is unchanged. A custom compositor, not a global
   blacklist edit, owns strict 10-bit capability selection and failure reporting.
+
+### Image worker completion and shutdown
+
+The native image worker keeps its bounded job queue, but its completion channel
+is unbounded. The upstream baseline used a second bounded queue for results;
+after 1,000 unread results, the next upload callback could block a queue submit
+or device poll. Cache destruction then joined a worker that needed the cache's
+own thread to drain results. Draining only during destruction would not fix a
+callback running inside another guarded submit during normal operation.
+
+Completion sends must never wait for consumer capacity, and must not drop
+results to make space. Successful uploads still retain their atlas entry and
+bind group until `Cache::receive` delivers allocation callbacks or the cache is
+destroyed. Errors use the same completion channel. The worker's submission wait
+and shutdown join remain outside the queue gate; quit still cancels queued jobs
+and finishes an upload already in progress. Repeated quit is supported.
+
+This deliberately trades result-queue backpressure for memory: if an application
+keeps accepting images without receiving completions, queued results and their
+GPU resources can grow. The bounded job queue limits pending jobs, not total
+retained images. Ordinary renderer ticks drain results; callers of the cache
+must likewise receive them. No timeout, polling loop, or notification loss is
+used to break the dependency cycle.
+
+The focused native GPU regressions in `wgpu/src/image/cache/tests.rs` coordinate
+on submission entry and completion notifications. They cover destruction past
+the former result capacity, complete ordered success/error delivery without a
+concurrent consumer, and repeated/idle quit. They are opt-in because they require
+a native GPU adapter. Run with an available native backend:
+
+```sh
+WGPU_BACKEND=vulkan cargo test -p iced_wgpu --features image image::cache::tests -- --ignored
+```
 
 ### Business boundary and upstream proposals
 

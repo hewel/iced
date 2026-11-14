@@ -10,6 +10,10 @@ use std::collections::HashMap;
 
 use std::sync::Arc;
 
+#[cfg(all(test, feature = "image", not(target_arch = "wasm32")))]
+#[path = "cache/tests.rs"]
+mod tests;
+
 pub struct Cache {
     atlas: Atlas,
     #[cfg(feature = "image")]
@@ -438,7 +442,11 @@ mod worker {
         ) -> Self {
             let (jobs_sender, jobs_receiver) = mpsc::sync_channel(1_000);
             let (quit_sender, quit_receiver) = mpsc::sync_channel(1);
-            let (work_sender, work_receiver) = mpsc::sync_channel(1_000);
+            // Completion callbacks may run inside another guarded queue submit.
+            // They must never wait for the cache to receive results: that thread
+            // may be submitting work or joining this worker during shutdown.
+            // Keep every result until received; only job admission is bounded.
+            let (work_sender, work_receiver) = mpsc::channel();
 
             let instance = Instance {
                 device: device.clone(),
@@ -503,7 +511,7 @@ mod worker {
         shell: Shell,
         belt: wgpu::util::StagingBelt,
         jobs: mpsc::Receiver<Job>,
-        output: mpsc::SyncSender<Work>,
+        output: mpsc::Sender<Work>,
         quit: mpsc::Receiver<()>,
     }
 
