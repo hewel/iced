@@ -41,7 +41,7 @@ fn snap(state: &mut State, x: f32, y: f32, bounds: Rectangle, content: Size) {
 
 fn bars(state: &State, direction: Direction, bounds: Rectangle, content: Size) -> Scrollbars {
     Scrollbars::new(
-        state.translation(direction, bounds, content),
+        state.translation(direction, bounds.size(), content),
         direction,
         bounds,
         content,
@@ -227,7 +227,7 @@ fn custom_widths_and_hidden_scrollbars_preserve_native_scroll() {
             y.scroller.unwrap().bounds.width,
             configuration.scroller_width,
         );
-        let translation = state.translation(direction, bounds, content);
+        let translation = state.translation(direction, bounds.size(), content);
         close(translation.x, 62.0);
         close(translation.y, 62.0);
         if configuration.width == 0.0 {

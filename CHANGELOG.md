@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+This file does not track [unreleased changes][Unreleased].
 
 ### Added
 - Native corner smoothing for quad borders and raster image display frames in both `wgpu` and `tiny-skia`. `Border::smoothing` and `Image::border_smoothing` use a fixed-footprint superellipse; the default `0` retains circular corners, and `1` uses a quartic curve. This is not a Figma-equivalent parameter.

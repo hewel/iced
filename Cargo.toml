@@ -118,12 +118,11 @@ image.optional = true
 [dev-dependencies]
 criterion = "0.5"
 half.workspace = true
+iced.workspace = true
+iced.features = ["advanced"]
 iced_test.workspace = true
 iced_wgpu.workspace = true
 iced_renderer.workspace = true
-
-iced.workspace = true
-iced.features = ["advanced"]
 
 [[bench]]
 name = "wgpu"

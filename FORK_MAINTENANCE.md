@@ -7,6 +7,74 @@ configuration change.
 
 ## Upstream baseline and provenance
 
+The 2026-11-14 synchronization on `sync/iced-b2fbd3cb` integrates official
+[`b2fbd3cb6289603f8cbbb2387a5242231f509d13`](https://github.com/iced-rs/iced/commit/b2fbd3cb6289603f8cbbb2387a5242231f509d13)
+into product tip `8c2068b4eb007cd0b7eeb5f462d996cf31d7928f`.
+The target was fetched directly from `https://github.com/iced-rs/iced.git`
+(`master`); no remote configuration was changed. The merge base is
+`cd04b74ca7073766f654535d6e72c452ef749d07`, with 68 upstream-only and
+23 product-only commits before merging. Both histories are retained; this local
+sync does not publish the branch, advance `main`, or change an application pin.
+
+Resolution and integration decisions:
+
+- Keep the nine product renderer/scroll regressions in root `tests/`: they use
+  the root package's renderer features and dependencies, not the widget crate's
+  test environment. Accept upstream's move of `layout.rs` to `widget/tests/`.
+  Retain `half` and the root self-dev-dependency's `advanced` feature for the
+  product tests.
+- Adopt upstream's separate surface creation/configuration contract in the mpv
+  compositor. Configuration remains queue-gated; host resize remains outside
+  that gate. The runtime, not `create_surface`, configures the surface.
+- Preserve the nonzero-size check on initial window configuration. A backend
+  replacement or surface recovery must not acknowledge a pending resize:
+  advance `surface_version` only after redraw has updated the layout.
+- Preserve the image worker's unbounded completion channel, shared queue
+  synchronization, compositor factory, and local rendering/preview extensions.
+  Upstream also introduces popovers, tooltip positioning changes, frame-time
+  quantization, and the daemon's `font`/`fonts` API migration.
+- Migrate the two product scrollable unit-test callers to the new `Size`
+  argument without changing their geometry assertions.
+
+Validation of this candidate:
+
+| Command | Result |
+| --- | --- |
+| `cargo check -p iced --features advanced,image,svg` | Passed |
+| `cargo check -p iced --features debug,tester,hot,advanced,image,svg` | Passed |
+| `cargo check -p iced --no-default-features --features wgpu,advanced,image,svg,x11,wayland,thread-pool` | Passed |
+| `cargo build -p mpv_sdr_gpu` | Passed |
+| `cargo test -p iced_winit --lib --features x11,wayland window::tests` | 5 passed |
+| `cargo test -p iced_widget --lib --tests` | 167 passed, 2 ignored |
+| `WGPU_BACKEND=vulkan cargo test -p iced --features advanced,image,svg --tests` | 62 passed, 2 timing tests ignored |
+| `WGPU_BACKEND=vulkan cargo test -p iced_wgpu --features image image::cache::tests -- --ignored` | 3 passed |
+
+The four manually resolved Rust files passed targeted `rustfmt --check`.
+The native `mpv_sdr_gpu` `native_smoke` example passed with host ABI v3 on the
+active, unlocked Wayland session: playback, image upload, five screenshots,
+paused resize/seek, zero-window reopen, stop/reload, and shutdown. Resized and
+reloaded captures were visually inspected for video and the image overlay, not
+for color accuracy. The report and raw captures are at
+`/tmp/iced-sync-b2fbd3cb-native-O0jd9I`.
+
+Native inputs were `/home/hewel/Codes/mpv/build/libmpv.so`, the same checkout's
+`TOOLS/gpu-next-host-baseline.conf`, and
+`/home/hewel/Data/jellypilot/test-videos/bbb_h264_aac_1080p.mp4` (H264, 1920x1080,
+8-bit YUV420, no explicit color tags). The mpv checkout was at
+`6c3a8adc37e7bee5ec5b2f129bb1138db999a1f0` with no tracked changes. SHA-256:
+
+- libmpv: `e3f4b991c191cf0794a889ab2e0103d073bf22aff2bd3bb574319ee4cdbc0900`
+- baseline: `d04a1fcac8765a5306080b2d98d25ab9ba2639b8a595192b295428530b3a3f39`
+- media: `120794371208679049a29bd554ffb675fbf837cc1746ad10b6bc098a670a4c52`
+
+Independent static review checked queue exclusion and surface lifecycle; the
+zero-sized initial/reopened surface and resize/backend-replacement interleaving
+are not directly exercised by the existing native smoke. Legacy host ABIs,
+application tray/locale/external-player regressions, and manual three-way color
+acceptance were not run. The application's joint gate requires a published
+candidate and updated application pin; neither publication nor application
+changes are part of this local merge. Existing visual references were retained.
+
 The 2026-10-22 synchronization merged official
 [`cd04b74ca7073766f654535d6e72c452ef749d07`](https://github.com/iced-rs/iced/commit/cd04b74ca7073766f654535d6e72c452ef749d07)
 into product tip `cc2a15bf5de21c29308e707847ffabab24adf934`, preserving both
@@ -26,9 +94,9 @@ Recheck evidence rather than inferring ancestry from a release number or subject
 
 ```sh
 git remote -v
-git log --merges -n 1 --format='%H %P' main
-git merge-base main cd04b74ca7073766f654535d6e72c452ef749d07
-git log --oneline cd04b74ca7073766f654535d6e72c452ef749d07..main
+git log --merges -n 1 --format='%H %P' HEAD
+git merge-base HEAD b2fbd3cb6289603f8cbbb2387a5242231f509d13
+git log --oneline b2fbd3cb6289603f8cbbb2387a5242231f509d13..HEAD
 git ls-remote https://github.com/iced-rs/iced.git refs/heads/master
 ```
 
