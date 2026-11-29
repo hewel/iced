@@ -22,6 +22,10 @@ pub const HEIGHT: u32 = 180;
 /// Maximum retained decoded frames per source generation.
 pub const CACHE_FRAMES: usize = 8;
 const SEEK_INTERVAL: Duration = Duration::from_millis(100);
+/// Quiet window before launching an uncached native exact seek, so rapid
+/// pointer sweeps across many 100 ms buckets do not start uninterruptible
+/// multi-frame decodes for transient intermediate positions.
+const SEEK_SETTLE: Duration = Duration::from_millis(75);
 
 /// An opaque sRGB frame; contains no source capability or URL.
 #[derive(Debug, Clone)]
@@ -45,16 +49,28 @@ pub struct Outcome {
     pub result: Result<Frame, String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 struct Request {
     media: u64,
     revision: u64,
     tick: u64,
+    at: Instant,
 }
+impl PartialEq for Request {
+    fn eq(&self, other: &Self) -> bool {
+        (self.media, self.revision, self.tick) == (other.media, other.revision, other.tick)
+    }
+}
+impl Eq for Request {}
 impl Request {
     fn seconds(self) -> f64 {
         self.tick as f64 / 10.0
     }
+}
+
+fn uncached_seek_due(now: Instant, next_seek: Instant, requested_at: Instant) -> Option<Instant> {
+    let due = next_seek.max(requested_at + SEEK_SETTLE);
+    (now < due).then_some(due)
 }
 
 #[derive(Default)]
@@ -110,10 +126,12 @@ impl Shared {
             worker.unpark();
         }
     }
-    fn publish(&self, request: Request, result: Result<Frame, String>) {
-        if self.mailbox.lock().publish(request, result) {
+    fn publish(&self, request: Request, result: Result<Frame, String>) -> bool {
+        let published = self.mailbox.lock().publish(request, result);
+        if published {
             let _ = self.ui.lock().try_send(());
         }
+        published
     }
 }
 
@@ -193,6 +211,7 @@ impl Preview {
                 media: mailbox.media,
                 revision: mailbox.revision,
                 tick,
+                at: Instant::now(),
             });
         }
         drop(mailbox);
@@ -284,8 +303,9 @@ fn run(shared: Arc<Shared>, library: String) {
             match decoder.drain() {
                 Ok(Some((request, frame))) => {
                     cache.insert(request.tick, frame.clone());
-                    shared.publish(request, Ok(frame));
-                    delivered = Some(request);
+                    if shared.publish(request, Ok(frame)) {
+                        delivered = Some(request);
+                    }
                 }
                 Err(error) => failure = Some(error),
                 Ok(None) => {}
@@ -309,11 +329,13 @@ fn run(shared: Arc<Shared>, library: String) {
         let mut deadline = None;
         if let Some(request) = target.filter(|request| Some(*request) != delivered) {
             if let Some(error) = &failure {
-                shared.publish(request, Err(error.clone()));
-                delivered = Some(request);
+                if shared.publish(request, Err(error.clone())) {
+                    delivered = Some(request);
+                }
             } else if let Some(frame) = cache.get(request.tick) {
-                shared.publish(request, Ok(frame));
-                delivered = Some(request);
+                if shared.publish(request, Ok(frame)) {
+                    delivered = Some(request);
+                }
             } else if decoder.is_none() {
                 if let Some(source) = source {
                     match software::Decoder::new(&library, &source, shared.clone(), None) {
@@ -326,14 +348,23 @@ fn run(shared: Arc<Shared>, library: String) {
             } else if let Some(native) = &mut decoder
                 && native.idle()
             {
-                if Instant::now() >= next_seek {
+                if let Some(due) = uncached_seek_due(Instant::now(), next_seek, request.at) {
+                    deadline = Some(due);
+                } else {
+                    let current = {
+                        let mailbox = shared.mailbox.lock();
+                        !mailbox.shutdown
+                            && mailbox.media == generation
+                            && mailbox.target == Some(request)
+                    };
+                    if !current {
+                        continue;
+                    }
                     if let Err(error) = native.seek(request) {
                         failure = Some(error);
                         continue;
                     }
                     next_seek = Instant::now() + SEEK_INTERVAL;
-                } else {
-                    deadline = Some(next_seek);
                 }
             }
         }
@@ -373,16 +404,19 @@ mod tests {
 
     #[test]
     fn late_result_cannot_replace_latest_or_survive_cancel_and_media_change() {
+        let now = Instant::now();
         let mut mailbox = Mailbox::default();
         let a = Request {
             media: 1,
             revision: 1,
             tick: 10,
+            at: now,
         };
         let c = Request {
             media: 1,
             revision: 3,
             tick: 90,
+            at: now,
         };
         mailbox.target = Some(c);
         assert!(!mailbox.publish(a, Err("old A".into())));
@@ -397,10 +431,30 @@ mod tests {
             media: 2,
             revision: 4,
             tick: 90,
+            at: now,
         });
         assert!(!mailbox.publish(c, Err("previous file".into())));
         mailbox.shutdown = true;
         assert!(!mailbox.publish(mailbox.target.unwrap(), Err("after shutdown".into())));
+    }
+
+    #[test]
+    fn uncached_seek_waits_for_pointer_settle_and_rate_limit() {
+        let base = Instant::now();
+        let requested = base + Duration::from_millis(50);
+        assert_eq!(
+            uncached_seek_due(requested, base, requested),
+            Some(requested + SEEK_SETTLE)
+        );
+        assert_eq!(
+            uncached_seek_due(requested + SEEK_SETTLE, base, requested),
+            None
+        );
+        let rate_limited = base + Duration::from_millis(200);
+        assert_eq!(
+            uncached_seek_due(requested + SEEK_SETTLE, rate_limited, requested),
+            Some(rate_limited)
+        );
     }
 
     #[test]

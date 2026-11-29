@@ -1,5 +1,9 @@
 //! Strict 10-bit compositor using iced's normal renderer and surface lifecycle.
-use crate::{Player, Session, gpu::DeviceContext, interop::Host};
+use crate::{
+    Player, Session,
+    gpu::DeviceContext,
+    interop::{Host, QueueLock},
+};
 use iced::advanced::graphics::core::{Color, backend, renderer};
 use iced_wgpu::{
     Engine, Renderer,
@@ -8,10 +12,25 @@ use iced_wgpu::{
 };
 use std::{rc::Rc, sync::Arc};
 
+pub struct Surface {
+    native: Option<wgpu::Surface<'static>>,
+    synchronization: Arc<QueueLock>,
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        if self.native.is_some() {
+            let _guard = self.synchronization.lock();
+            drop(self.native.take());
+        }
+    }
+}
+
 pub struct Compositor {
     player: Player,
     instance: wgpu::Instance,
     context: Rc<DeviceContext>,
+    synchronization: Arc<QueueLock>,
     engine: Engine,
 }
 
@@ -99,12 +118,13 @@ impl Compositor {
             wgpu::TextureFormat::Rgb10a2Unorm,
             None,
             shell,
-            lock,
+            lock.clone(),
         );
         Ok(Self {
             player,
             instance,
             context,
+            synchronization: lock,
             engine,
         })
     }
@@ -112,7 +132,7 @@ impl Compositor {
 
 impl graphics::Compositor for Compositor {
     type Renderer = Renderer;
-    type Surface = wgpu::Surface<'static>;
+    type Surface = Surface;
 
     async fn new(
         _settings: backend::Settings,
@@ -133,18 +153,26 @@ impl graphics::Compositor for Compositor {
     }
 
     fn create_surface(&mut self, window: impl compositor::Window + Clone) -> Self::Surface {
-        self.instance
-            .create_surface(wgpu::SurfaceTarget::Window(Box::new(window)))
-            .expect("compatible native window")
+        Surface {
+            native: Some(
+                self.instance
+                    .create_surface(wgpu::SurfaceTarget::Window(Box::new(window)))
+                    .expect("compatible native window"),
+            ),
+            synchronization: self.synchronization.clone(),
+        }
     }
 
     fn configure_surface(&mut self, surface: &mut Self::Surface, width: u32, height: u32) {
+        let Some(native) = surface.native.as_ref() else {
+            return;
+        };
         let session = self.player.session.borrow();
         let session = session.as_ref().expect("initialized session");
         {
             let lock = session.host.queue_lock();
             let _guard = lock.lock();
-            surface.configure(
+            native.configure(
                 &self.context.device,
                 &wgpu::SurfaceConfiguration {
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -179,6 +207,10 @@ impl graphics::Compositor for Compositor {
         background: Color,
         on_pre_present: impl FnOnce(),
     ) -> Result<(), compositor::SurfaceError> {
+        let surface = surface
+            .native
+            .as_mut()
+            .ok_or(compositor::SurfaceError::Lost)?;
         iced_wgpu::window::compositor::present(
             renderer,
             surface,

@@ -6,9 +6,13 @@ use std::rc::Rc;
 /// Use the same instance for iced and all other users of the native queue.
 /// Queue writes only stage data until the next submission; iced guards actual
 /// submissions, not drawing or primitive preparation. Custom submissions, raw
-/// queue operations, and custom compositor surface operations must acquire a
-/// [`QueueGuard`] themselves. Do not hold a guard across rendering, device
-/// polling, thread joins, or calls into another native renderer (such as mpv).
+/// queue operations, and queue-touching surface operations (configure, dropping
+/// a configured surface, present, and frame discard; non-Vulkan acquisition also
+/// stays conservatively gated) must acquire a [`QueueGuard`] themselves. Native
+/// Vulkan `Surface::get_current_texture` synchronizes on its exclusively-owned
+/// swapchain/semaphore/fence outside the shared queue gate so blocking WSI waits
+/// do not stall external queue producers. Do not hold a guard across rendering,
+/// device polling, thread joins, or calls into another native renderer (such as mpv).
 ///
 /// Submission callbacks may run with the guard already held. They must be
 /// CPU-only and must not reenter this gate or invoke native queue operations.

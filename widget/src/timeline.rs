@@ -179,6 +179,7 @@ struct State {
     focused: bool,
     origin: f64,
     hovered: bool,
+    hover_target: Option<f64>,
     suppressed: bool,
     generation: u64,
     anchor: f32,
@@ -196,6 +197,7 @@ impl Focusable for State {
         self.focused = false;
         self.cancel_pending |= self.pointer.take().is_some() || self.hovered;
         self.hovered = false;
+        self.hover_target = None;
         self.suppressed = true;
     }
 }
@@ -233,6 +235,7 @@ impl State {
                     self.origin = value;
                     self.suppressed = false;
                     self.hovered = true;
+                    self.hover_target = None;
                     return Some(Action::Preview(locate(position.x)));
                 }
             }
@@ -252,6 +255,7 @@ impl State {
         };
         if let Some(position) = moved {
             self.hovered = bounds.contains(position);
+            self.hover_target = None;
             return Some(if self.hovered {
                 Action::Preview(locate(position.x))
             } else {
@@ -273,6 +277,7 @@ impl State {
         };
         if let Some(position) = released {
             self.pointer = None;
+            self.hover_target = None;
             self.suppressed = true;
             return Some(
                 match position.filter(|position| bounds.contains(*position)) {
@@ -286,6 +291,7 @@ impl State {
         if lost {
             self.focused = false;
             self.hovered = false;
+            self.hover_target = None;
             self.suppressed = true;
             return Some(if self.pointer.take().is_some() {
                 Action::Cancel
@@ -297,6 +303,7 @@ impl State {
             use keyboard::key::Named;
             if matches!(key, keyboard::Key::Named(Named::Escape | Named::Tab)) {
                 self.suppressed = true;
+                self.hover_target = None;
                 if self.pointer.take().is_some() {
                     return Some(Action::Cancel);
                 }
@@ -321,6 +328,7 @@ impl State {
                     _ => return None,
                 }
                 .clamp(*range.start(), *range.end());
+                self.hover_target = None;
                 self.suppressed = true;
                 return (target != value).then_some(Action::Commit(target));
             }
@@ -333,14 +341,21 @@ impl State {
             self.hovered = inside;
             if !inside {
                 self.suppressed = false;
+                self.hover_target = None;
                 return was_hovered.then_some(Action::Hover(None));
             }
             if !self.suppressed {
-                return Some(Action::Hover(Some(locate(position.x))));
+                let target = locate(position.x);
+                if was_hovered && self.hover_target == Some(target) {
+                    return None;
+                }
+                self.hover_target = Some(target);
+                return Some(Action::Hover(Some(target)));
             }
         }
         if matches!(event, Event::Mouse(mouse::Event::CursorLeft)) {
             self.hovered = false;
+            self.hover_target = None;
             self.suppressed = false;
             return Some(Action::Hover(None));
         }
@@ -517,6 +532,23 @@ impl<Message, Theme: Catalog, Renderer: renderer::Renderer> Widget<Message, Them
                 shell.capture_event();
             }
             shell.request_redraw();
+        } else if matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }))
+            && state.hovered
+            && !state.suppressed
+            && state.pointer.is_none()
+        {
+            // Keep redundant in-bounds motion (such as Y-only movement across the
+            // rail height) captured without publishing duplicate hover actions, while
+            // refreshing the bubble anchor if the range changed under the same value.
+            if let Some(value) = state.hover_target {
+                let anchor =
+                    ((value - self.range.start()) / (self.range.end() - self.range.start())) as f32;
+                if (state.anchor - anchor).abs() > f32::EPSILON {
+                    state.anchor = anchor;
+                    shell.request_redraw();
+                }
+            }
+            shell.capture_event();
         }
     }
     fn draw(
@@ -1296,5 +1328,55 @@ mod tests {
                 )
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn redundant_vertical_hover_motion_is_captured_without_duplicate_actions() {
+        let mut widget = Timeline::new(0.0..=100.0, 10.0, |action| action);
+        let mut tree = Tree::new::<Action, Theme, ()>(&widget);
+        let move_at = |x, y| {
+            Event::Mouse(mouse::Event::CursorMoved {
+                position: Point::new(x, y),
+            })
+        };
+        assert_eq!(
+            replay_with_status(&mut widget, &mut tree, move_at(42.0, 10.0), 42.0),
+            (
+                vec![Action::Hover(Some(42.0))],
+                crate::core::event::Status::Captured
+            )
+        );
+        assert_eq!(
+            replay_with_status(&mut widget, &mut tree, move_at(42.0, 28.0), 42.0),
+            (vec![], crate::core::event::Status::Captured)
+        );
+        assert_eq!(
+            replay_with_status(&mut widget, &mut tree, move_at(45.0, 28.0), 45.0),
+            (
+                vec![Action::Hover(Some(45.0))],
+                crate::core::event::Status::Captured
+            )
+        );
+        assert_eq!(
+            replay_with_status(&mut widget, &mut tree, move_at(140.0, 28.0), 140.0),
+            (
+                vec![Action::Hover(None)],
+                crate::core::event::Status::Captured
+            )
+        );
+        assert_eq!(
+            replay_with_status(&mut widget, &mut tree, move_at(45.0, 12.0), 45.0),
+            (
+                vec![Action::Hover(Some(45.0))],
+                crate::core::event::Status::Captured
+            )
+        );
+        // Same numeric hover target after a range expansion still updates the visual anchor.
+        let mut expanded = Timeline::new(0.0..=200.0, 10.0, |action| action);
+        assert_eq!(
+            replay_with_status(&mut expanded, &mut tree, move_at(22.5, 12.0), 22.5),
+            (vec![], crate::core::event::Status::Captured)
+        );
+        assert!((tree.state.downcast_ref::<State>().anchor - 0.225).abs() < 1e-5);
     }
 }

@@ -162,11 +162,15 @@ The application's separate device creation path requires its own integration.
   submit and completion registration form one guarded transaction. Queue writes
   stage data for submission. Do not put an outer guard around draw, present, or
   primitive preparation: that would nest internal acquisition.
-- Surface configure, acquire, present, and abandoned/suboptimal frame discard
-  each need exclusion. The stock helper guards its own drop path, but wgpu may
-  suppress native texture discard during panic unwinding; this is not a native
-  cleanup guarantee. Custom compositor surface operations and independent/raw
-  primitive submissions must acquire the same gate themselves.
+- Surface configure, dropping a configured surface, present, and abandoned or
+  suboptimal frame discard each need exclusion. Native Vulkan swapchain image
+  acquisition (`get_current_texture`) synchronizes on its exclusively-owned
+  swapchain/semaphore/fence outside the shared queue gate so blocking WSI waits
+  do not starve concurrent queue submissions; non-Vulkan backends keep the
+  conservative acquisition gate. The stock helper guards its own drop path, but
+  wgpu may suppress native texture discard during panic unwinding; this is not a
+  native cleanup guarantee. Custom compositor surface operations and
+  independent/raw primitive submissions must acquire the same gate themselves.
 - Submission callbacks can run while the guard is held: CPU-only, nonblocking
   wake/send, no native queue calls or gate reentry. Device polling, mpv API calls,
   termination, and thread joins stay **outside** the guard. The application owns

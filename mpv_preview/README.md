@@ -49,8 +49,9 @@ owner.set_media(None);
   arbitrary blocking FFI; acceptance wraps entire processes, including teardown.
 
 The decoder has one active operation, one latest target, one output slot and an
-8-frame LRU (320x180 opaque RGBA). Starts are capped at ten uncached seeks per
-second. Demux buffers and codec reference frames are additional memory. It never
+8-frame LRU (320x180 opaque RGBA). Cached hits publish immediately; uncached
+seeks wait briefly for pointer demand to settle (75 ms) and are capped at ten
+starts per second. Demux buffers and codec reference frames are additional memory. It never
 seeks, pauses or shares a GPU queue with the main player. After SW render-context
 creation it uses only asynchronous client commands/properties and continually
 drains render updates. Probe frames never publish; the probe core is destroyed

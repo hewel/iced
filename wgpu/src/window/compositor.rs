@@ -236,15 +236,25 @@ pub fn present(
 ) -> Result<(), compositor::SurfaceError> {
     let synchronization = renderer.engine.queue_synchronization.clone();
     let current = {
-        let _guard = synchronization.as_deref().map(crate::QueueGuard::acquire);
-        match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-                // Discard also touches native swapchain state.
-                drop(frame);
-                return Err(compositor::SurfaceError::Outdated);
-            }
-            current => current,
+        // Native Vulkan swapchain acquisition synchronizes on the surface's own
+        // swapchain, semaphore, and fence without touching VkQueue; keeping it
+        // outside the shared queue gate prevents blocking WSI waits from starving
+        // concurrent external queue submissions (e.g. mpv gpu-next).
+        let _guard = (renderer.engine.backend != wgpu::Backend::Vulkan)
+            .then_some(synchronization.as_deref())
+            .flatten()
+            .map(crate::QueueGuard::acquire);
+        surface.get_current_texture()
+    };
+
+    let current = match current {
+        wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+            // Discard also touches native swapchain state.
+            let _guard = synchronization.as_deref().map(crate::QueueGuard::acquire);
+            drop(frame);
+            return Err(compositor::SurfaceError::Outdated);
         }
+        current => current,
     };
 
     match current {
