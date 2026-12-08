@@ -361,15 +361,26 @@ mod tests {
         renderer.screenshot(Size::new(size.width as u32, size.height as u32), 1.0, PAPER)
     }
 
+    fn expected_backend_name(requested: &str) -> &str {
+        match requested {
+            "software" | "vello-cpu" | "vello_cpu" => "vello_cpu",
+            other => other,
+        }
+    }
+
     #[test]
     fn progressive_effects_leave_native_scrollbar_pixels_unchanged() {
-        let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+        let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "software".into());
         let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
             Default::default(),
             Some(&backend),
         ))
         .expect("requested headless renderer");
-        assert_eq!(renderer.name(), backend, "no silent backend fallback");
+        assert_eq!(
+            renderer.name(),
+            expected_backend_name(&backend),
+            "no silent backend fallback"
+        );
         let mut notebook = Notebook::default();
         for size in [Size::new(800, 600), Size::new(1040, 820)] {
             notebook.blur = false;

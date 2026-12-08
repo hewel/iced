@@ -1,6 +1,6 @@
 //! Image-source glass composition used by JellyPilot's measured Hero controls.
 //! Numerical headless checks only; no snapshots are written or visually inspected.
-#![cfg(all(feature = "image", any(feature = "tiny-skia", feature = "wgpu")))]
+#![cfg(all(feature = "image", any(feature = "vello-cpu", feature = "wgpu")))]
 
 use iced::widget::{button, column, container, image, row, text};
 use iced_core::image::Renderer as _;
@@ -14,12 +14,23 @@ const HERO: Size = Size::new(512.0, 256.0);
 const SCREEN: Size = Size::new(560.0, 300.0);
 const IDS: [&str; 5] = ["details", "favorite", "watchlist", "previous", "next"];
 
+fn expected_backend_name(requested: &str) -> &str {
+    match requested {
+        "software" | "vello-cpu" | "vello_cpu" => "vello_cpu",
+        other => other,
+    }
+}
+
 fn renderer() -> iced::Renderer {
-    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "software".into());
     let renderer =
         iced::futures::executor::block_on(iced::Renderer::new(Default::default(), Some(&backend)))
             .expect("requested renderer must be available");
-    assert_eq!(renderer.name(), backend, "no silent backend fallback");
+    assert_eq!(
+        renderer.name(),
+        expected_backend_name(&backend),
+        "no silent backend fallback"
+    );
     renderer
 }
 

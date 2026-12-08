@@ -1,16 +1,27 @@
-//! Observable native blur contracts; run with ICED_TEST_BACKEND=wgpu or tiny-skia.
-#![cfg(all(feature = "image", any(feature = "tiny-skia", feature = "wgpu")))]
+//! Observable native blur contracts; run with ICED_TEST_BACKEND=wgpu or software.
+#![cfg(all(feature = "image", any(feature = "vello-cpu", feature = "wgpu")))]
 
 use iced_core::image::Renderer as _;
 use iced_core::renderer::{Headless, Quad, Renderer as _};
 use iced_core::{Color, Rectangle, Size};
 
+fn expected_backend_name(requested: &str) -> &str {
+    match requested {
+        "software" | "vello-cpu" | "vello_cpu" => "vello_cpu",
+        other => other,
+    }
+}
+
 fn renderer() -> iced::Renderer {
-    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "software".into());
     let renderer =
         iced::futures::executor::block_on(iced::Renderer::new(Default::default(), Some(&backend)))
             .expect("requested renderer must be available");
-    assert_eq!(renderer.name(), backend, "no silent backend fallback");
+    assert_eq!(
+        renderer.name(),
+        expected_backend_name(&backend),
+        "no silent backend fallback"
+    );
     renderer
 }
 
@@ -511,7 +522,7 @@ fn widget_glass_tint_is_above_blur_and_hero_fade_keeps_display_coordinates() {
 #[test]
 fn software_blur_budget_counts_recycled_buffers_and_scratch() {
     let mut renderer = renderer();
-    if renderer.name() != "tiny-skia" {
+    if renderer.name() != "vello_cpu" {
         return;
     }
     let handle = iced_core::image::Handle::from_rgba(1, 1, vec![255; 4]);
@@ -596,7 +607,7 @@ fn overflowing_image_cache_preserves_each_draw_and_stabilizes_residency() {
 fn software_static_geometry_does_not_invalidate_scene_convolution() {
     use iced::advanced::graphics::geometry::{Frame, Renderer as _};
     let mut renderer = renderer();
-    if renderer.name() != "tiny-skia" {
+    if renderer.name() != "vello_cpu" {
         return;
     }
     let mut misses = None;

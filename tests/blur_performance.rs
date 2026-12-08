@@ -1,15 +1,17 @@
 //! Opt-in offscreen measurements, not generic performance guarantees.
-#![cfg(all(feature = "image", feature = "wgpu"))]
+#![cfg(all(feature = "image", any(feature = "vello-cpu", feature = "wgpu")))]
 
 use iced_core::image::Renderer as _;
-use iced_core::renderer::{Quad, Renderer as _, Scale};
+use iced_core::renderer::{Quad, Renderer as _};
 use iced_core::{Color, Rectangle, Size};
-use iced_wgpu::{Engine, Renderer, graphics, wgpu};
 use std::time::Instant;
 
+#[cfg(feature = "wgpu")]
 #[test]
 #[ignore = "opt-in release GPU timing; reads query timestamps, not scene pixels"]
 fn measure_native_blur() {
+    use iced_core::renderer::Scale;
+    use iced_wgpu::{Engine, Renderer, graphics, wgpu};
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::all(),
         ..wgpu::InstanceDescriptor::new_without_display_handle()
@@ -187,17 +189,17 @@ fn measure_native_blur() {
     }
 }
 
-#[cfg(feature = "tiny-skia")]
+#[cfg(feature = "vello-cpu")]
 #[test]
 #[ignore = "opt-in release software timing; includes final offscreen pixel copy"]
 fn measure_software_blur() {
     use iced_core::renderer::Headless;
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
         Default::default(),
-        Some("tiny-skia"),
+        Some("software"),
     ))
     .unwrap();
-    assert_eq!(renderer.name(), "tiny-skia");
+    assert_eq!(renderer.name(), "vello_cpu");
     let source: Vec<u8> = (0..1920 * 1080)
         .flat_map(|i| {
             if i % 1920 / 32 % 2 == 0 {

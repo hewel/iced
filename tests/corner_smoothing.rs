@@ -1,18 +1,25 @@
 //! Native shape coverage regressions shared by the real renderers.
-#![cfg(all(feature = "image", any(feature = "tiny-skia", feature = "wgpu")))]
+#![cfg(all(feature = "image", any(feature = "vello-cpu", feature = "wgpu")))]
 
 use iced_core::image::Renderer as _;
 use iced_core::renderer::{Headless, Quad, Renderer as _};
 use iced_core::{Border, Color, Rectangle, Shadow, Size, Vector};
 
+fn expected_backend_name(requested: &str) -> &str {
+    match requested {
+        "software" | "vello-cpu" | "vello_cpu" => "vello_cpu",
+        other => other,
+    }
+}
+
 fn renderer() -> iced::Renderer {
-    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "software".into());
     let renderer =
         iced::futures::executor::block_on(iced::Renderer::new(Default::default(), Some(&backend)))
             .expect("requested native renderer must be available");
     assert_eq!(
         renderer.name(),
-        backend,
+        expected_backend_name(&backend),
         "requested backend must not silently fall back"
     );
     renderer
@@ -691,15 +698,16 @@ fn widget_crop_fitting_and_rotation_match_precropped_image() {
     }
 }
 
-#[cfg(feature = "tiny-skia")]
+#[cfg(feature = "vello-cpu")]
 #[test]
 fn full_source_atlas_coordinates_match_software_reference() {
     let mut actual = renderer();
     let mut reference = iced::futures::executor::block_on(iced::Renderer::new(
         Default::default(),
-        Some("tiny-skia"),
+        Some("software"),
     ))
     .expect("software reference renderer");
+    assert_eq!(reference.name(), "vello_cpu");
     for (width, height) in [(4097, 97), (97, 4097), (4097, 4097)] {
         let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
         for y in 0..height {

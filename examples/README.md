@@ -162,14 +162,14 @@ and compare fine landscape lines with Blur on and off. Watch text and images
 enter the bottom fade: the sharp entry edge should have no abrupt blur seam,
 and the foreground slider and scrollbar should remain sharp. Drag the scrollbar
 through both blurred regions and try its track clicks. Resize the window to
-check clipping. Both `ICED_BACKEND=wgpu` and `ICED_BACKEND=tiny-skia` can run
+check clipping. Both `ICED_BACKEND=wgpu` and `ICED_BACKEND=vello-cpu` can run
 this example; compilation alone is not visual acceptance.
 
 ## Progressive images and live glass
 
 ```sh
 ICED_BACKEND=wgpu cargo run --package native_blur --bin progressive_blur
-ICED_BACKEND=tiny-skia cargo run --package native_blur --bin progressive_blur
+ICED_BACKEND=vello-cpu cargo run --package native_blur --bin progressive_blur
 ```
 
 The three image samples compare the same artwork with no blur, uniform blur,
@@ -207,7 +207,7 @@ same-source glass, modal backdrop, and toast example.
 
 ```sh
 ICED_BACKEND=wgpu cargo run --package native_blur --bin glass_playground
-ICED_BACKEND=tiny-skia cargo run --package native_blur --bin glass_playground
+ICED_BACKEND=vello-cpu cargo run --package native_blur --bin glass_playground
 ```
 
 Compare the regular and clear glass presets over the same native text, images,

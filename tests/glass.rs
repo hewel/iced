@@ -1,16 +1,23 @@
 //! Pixel-level contracts for the experimental live glass material.
-#![cfg(any(feature = "tiny-skia", feature = "wgpu"))]
+#![cfg(any(feature = "vello-cpu", feature = "wgpu"))]
 
 use iced_core::glass::{Optics, Quality};
 use iced_core::renderer::{Backdrop, Headless, Quad, Renderer as _};
 use iced_core::{Blur, Color, Rectangle, Size, Transformation, Vector};
 
+fn expected_backend_name(requested: &str) -> &str {
+    match requested {
+        "software" | "vello-cpu" | "vello_cpu" => "vello_cpu",
+        other => other,
+    }
+}
+
 fn renderer() -> iced::Renderer {
-    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "software".into());
     let renderer =
         iced::futures::executor::block_on(iced::Renderer::new(Default::default(), Some(&backend)))
             .expect("requested backend must be available");
-    assert_eq!(renderer.name(), backend);
+    assert_eq!(renderer.name(), expected_backend_name(&backend));
     renderer
 }
 

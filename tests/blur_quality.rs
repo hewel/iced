@@ -1,16 +1,23 @@
 //! Quality regressions: repetitive source detail must not return as blur bands.
-#![cfg(all(feature = "image", any(feature = "tiny-skia", feature = "wgpu")))]
+#![cfg(all(feature = "image", any(feature = "vello-cpu", feature = "wgpu")))]
 
 use iced_core::image::Renderer as _;
 use iced_core::renderer::{Backdrop, Headless, Renderer as _};
 use iced_core::{Blur, Color, Rectangle, Size};
 
+fn expected_backend_name(requested: &str) -> &str {
+    match requested {
+        "software" | "vello-cpu" | "vello_cpu" => "vello_cpu",
+        other => other,
+    }
+}
+
 fn renderer() -> iced::Renderer {
-    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "software".into());
     let renderer =
         iced::futures::executor::block_on(iced::Renderer::new(Default::default(), Some(&backend)))
             .unwrap();
-    assert_eq!(renderer.name(), backend);
+    assert_eq!(renderer.name(), expected_backend_name(&backend));
     renderer
 }
 

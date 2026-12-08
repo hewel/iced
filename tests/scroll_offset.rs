@@ -1,5 +1,5 @@
 //! Current scroll state and presented geometry have distinct public contracts.
-#![cfg(feature = "tiny-skia")]
+#![cfg(feature = "vello-cpu")]
 
 use iced::advanced::renderer::{Headless, Settings, Style};
 use iced::advanced::shell::{Bus, Waker};
@@ -12,8 +12,13 @@ use iced_runtime::user_interface::{Cache, UserInterface};
 type Ui<'a> = UserInterface<'a, Scroll, Theme, iced::Renderer>;
 
 fn renderer() -> iced::Renderer {
-    iced::futures::executor::block_on(iced::Renderer::new(Settings::default(), Some("tiny-skia")))
-        .expect("headless software renderer")
+    let renderer = iced::futures::executor::block_on(iced::Renderer::new(
+        Settings::default(),
+        Some("software"),
+    ))
+    .expect("headless software renderer");
+    assert_eq!(renderer.name(), "vello_cpu");
+    renderer
 }
 
 fn page(height: f32, anchor: Anchor) -> Element<'static, Scroll> {

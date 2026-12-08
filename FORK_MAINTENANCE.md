@@ -7,6 +7,85 @@ configuration change.
 
 ## Upstream baseline and provenance
 
+The 2026-12-08 synchronization on `sync/iced-82c1e9ef` integrates official
+[`82c1e9ef77dd14182945b6872ab9d92cc447e901`](https://github.com/iced-rs/iced/commit/82c1e9ef77dd14182945b6872ab9d92cc447e901)
+into product tip `b91607e042d0e592af192e31fa39e18135bd22c3`.
+The target was fetched directly from `https://github.com/iced-rs/iced.git`
+(`master`); no remote configuration was changed. The merge base is
+`b2fbd3cb6289603f8cbbb2387a5242231f509d13`, with 48 upstream-only and
+25 product-only commits before merging. Both histories are retained; this local
+sync does not publish the branch, advance `main`, or change an application pin.
+
+Resolution and integration decisions:
+
+- Adopt upstream's `iced_vello_cpu` (`vello_cpu 0.4`, feature `vello-cpu`,
+  optional `vello-cpu-multithreading`) and retire `iced_tiny_skia` from the
+  shipping tree (retaining `resvg::tiny_skia` transitively for SVG
+  rasterization). Keep `wgpu` as primary renderer and preserve all local
+  `wgpu`/Vulkan queue synchronization, compositor factory, `mpv_sdr_gpu`, and
+  `mpv_preview` changes.
+- Migrate all four product software-rendering extensions onto `iced_vello_cpu`:
+  a unified target-aware segmented frame executor (window presentation,
+  compositor screenshot, and headless screenshot) that initializes damaged
+  pixels directly once and materializes pending `vello_cpu::RenderContext`
+  batches via `flush()` + `render_with(..., TargetInit::SrcOver)` + `reset()`
+  around backdrop barriers and direct CPU pixel kernels.
+- Port exact superellipse SDF quads/borders/shadows/reference-bounds linear
+  gradients (`vello_cpu/src/engine.rs`), cropped/rotated/blurred raster
+  sampling with `BlurCache` and `u32` source dimensions
+  (`vello_cpu/src/raster.rs`), scene backdrop blur and glass optics
+  (`vello_cpu/src/blur.rs`), and per-surface `Frame` age/scale/backdrop damage
+  tracking (`vello_cpu/src/lib.rs`, `vello_cpu/src/layer.rs`). Target surface
+  and screenshot dimensions retain `vello_cpu`'s `u16` limit with explicit
+  checked validation.
+- Fix four upstream `vello_cpu` defects found during integration: expired
+  `Text::Raw` weak buffers skip via `continue` instead of returning out of the
+  frame, repeated failed image lookups return `Err` instead of panicking on a
+  `None` negative-cache entry, `allocate_image` invokes the callback with
+  `Error::Unsupported` when `image` is disabled, and `graphics::text::Renderer`
+  (`fill_raw`) is implemented. Allow sublogical positive damage rectangles to
+  survive `graphics::damage::group` before physical snapping.
+- Migrate root product tests (`tests/`), `examples/native_blur`'s
+  `sticky_navigation` unit test, `benches/cpu.rs`, `examples/README.md`,
+  `core/src/backend.rs`, and `README.md` from `tiny-skia` to `vello-cpu` /
+  `"software"` (asserting `"vello_cpu"` headless identity without silent
+  fallback). Split `tests/blur_performance.rs` gates so software-only builds
+  compile `measure_software_blur`.
+- Retire `*-tiny-skia.sha256` snapshots and retain upstream's
+  `*-vello_cpu.sha256` files untouched; `styling` and `todos` snapshot hash
+  tests report expected mismatches because the fork uses exact SDF quad AA
+  rather than upstream's Vello `BezPath` AA and were not auto-regenerated.
+
+Validation of this candidate:
+
+| Command | Result |
+| --- | --- |
+| `cargo check -p iced --features advanced,image,svg` | Passed |
+| `cargo check -p iced --features debug,tester,hot,advanced,image,svg` | Passed |
+| `cargo check -p iced --no-default-features --features wgpu,advanced,image,svg,x11,wayland,thread-pool` | Passed |
+| `cargo build -p mpv_sdr_gpu` | Passed |
+| `cargo check -p iced --lib --no-default-features --features vello-cpu,advanced,image,svg,canvas,x11,wayland,thread-pool` | Passed |
+| `cargo check -p iced --bench cpu --features canvas,vello-cpu` | Passed |
+| `cargo test -p iced_vello_cpu --lib --features image,svg,geometry` | 24 passed |
+| `cargo test -p iced_vello_cpu --lib --features image,svg,geometry,multithreading` | 24 passed |
+| `cargo test -p iced_graphics --lib shape::tests` / `glass::tests` | 4 / 2 passed |
+| `cargo test -p iced_winit --lib --features x11,wayland window::tests` | 5 passed |
+| `cargo test -p iced_widget --lib --tests` | 169 passed, 2 ignored |
+| `ICED_TEST_BACKEND=software WGPU_BACKEND=vulkan cargo test -p iced --features advanced,image,svg,canvas --tests` | 65 passed, 2 ignored |
+| `ICED_TEST_BACKEND=wgpu WGPU_BACKEND=vulkan cargo test -p iced --features advanced,image,svg,canvas --tests` | 65 passed, 2 ignored |
+| `ICED_TEST_BACKEND=software cargo test -p iced --no-default-features --features vello-cpu,advanced,image,svg,canvas,x11,wayland,thread-pool --tests` | 65 passed, 2 ignored |
+| `ICED_TEST_BACKEND=software` & `wgpu` `cargo test -p native_blur --bin sticky_navigation` | 1 passed each |
+| `WGPU_BACKEND=vulkan cargo test -p iced_wgpu --features image image::cache::tests -- --ignored` | 3 passed |
+| `cargo test -p mpv_sdr_gpu --lib` / `cargo test -p iced_mpv_preview --lib` | 8 passed / 4 passed, 3 ignored |
+| `cargo test --release -p iced --features image,vello-cpu --test blur_performance measure_software_blur -- --ignored --nocapture` | Passed (1280x720 direct 39.0ms, scene-hit 55.1ms, 1080p resize-hit 119.9ms, retained 45.2MB) |
+
+All modified/added Rust files passed `rustfmt --edition 2024 --check`.
+Upstream `styling` and `todos` `*-vello_cpu.sha256` snapshot hash tests failed
+as expected under fork SDF quad rendering and were left unregenerated pending
+separate visual acceptance. Native `mpv_sdr_gpu` `native_smoke`, application
+joint acceptance, tray/locale regressions, and manual three-way color
+comparison were not re-run in this local merge.
+
 The 2026-11-14 synchronization on `sync/iced-b2fbd3cb` integrates official
 [`b2fbd3cb6289603f8cbbb2387a5242231f509d13`](https://github.com/iced-rs/iced/commit/b2fbd3cb6289603f8cbbb2387a5242231f509d13)
 into product tip `8c2068b4eb007cd0b7eeb5f462d996cf31d7928f`.
@@ -95,8 +174,8 @@ Recheck evidence rather than inferring ancestry from a release number or subject
 ```sh
 git remote -v
 git log --merges -n 1 --format='%H %P' HEAD
-git merge-base HEAD b2fbd3cb6289603f8cbbb2387a5242231f509d13
-git log --oneline b2fbd3cb6289603f8cbbb2387a5242231f509d13..HEAD
+git merge-base HEAD 82c1e9ef77dd14182945b6872ab9d92cc447e901
+git log --oneline 82c1e9ef77dd14182945b6872ab9d92cc447e901..HEAD
 git ls-remote https://github.com/iced-rs/iced.git refs/heads/master
 ```
 
