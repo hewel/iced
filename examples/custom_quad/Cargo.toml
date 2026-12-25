@@ -12,3 +12,6 @@ iced.features = ["advanced", "image", "svg"]
 
 image.workspace = true
 image.features = ["png"]
+
+[lints]
+workspace = true

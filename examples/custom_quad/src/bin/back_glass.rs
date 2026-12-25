@@ -39,7 +39,7 @@ fn main() -> iced::Result {
             .clone();
         face.id = iced::advanced::graphics::text::cosmic_text::fontdb::ID::dummy();
         face.weight = iced::advanced::graphics::text::cosmic_text::fontdb::Weight(300);
-        db.push_face_info(face);
+        let _ = db.push_face_info(face);
         drop(system);
         app = app.font(iced::Font {
             weight: iced::font::Weight::Light,

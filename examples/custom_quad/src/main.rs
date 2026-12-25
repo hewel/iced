@@ -9,7 +9,7 @@ use iced::{
     Task, Theme, Vector, Widget,
 };
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Example::default, Example::update, Example::view)
         .title("Native corner smoothing")
         .theme(|state: &Example| {
