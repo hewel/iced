@@ -15,6 +15,9 @@ pub enum Action {
 
     /// Notify to the runtime that the system theme has changed.
     NotifyTheme(theme::Mode),
+
+    /// Notify the runtime of a change to the desktop motion preference.
+    NotifyReducedMotion(bool),
 }
 
 /// Contains information about the system (e.g. system name, processor, memory, graphics adapter).

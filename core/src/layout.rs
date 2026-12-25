@@ -40,6 +40,11 @@ impl Layout {
         }
     }
 
+    /// Changes the presented size without changing the position or parent.
+    pub fn resize(self, size: Size) -> Self {
+        Self { size, ..self }
+    }
+
     /// Returns the bounds of the [`Layout`].
     ///
     /// The returned [`Rectangle`] describes the position and size of the

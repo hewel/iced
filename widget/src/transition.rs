@@ -1,7 +1,7 @@
 //! A widget to make animated views.
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::core::animation::{Animation, Float};
+use crate::core::animation::{Animation, Float, Motion, Spring};
 use crate::core::layout::{self, Layout};
 use crate::core::mouse;
 use crate::core::overlay;
@@ -22,6 +22,32 @@ pub trait Program: 'static {
 
     /// Returns true if the [`Program`] is currently in progress.
     fn is_animating(&self, now: Instant) -> bool;
+
+    /// Advances the program, reporting whether an immediate change needs a
+    /// new view even when there are no intermediate frames.
+    fn advance(&mut self, value: Self::Value, now: Instant, _motion: Motion) -> bool {
+        self.go(value, now);
+        false
+    }
+}
+
+impl Program for Spring {
+    type Value = f32;
+
+    fn go(&mut self, value: f32, now: Instant) {
+        self.retarget(value);
+        let _ = self.tick(now);
+    }
+
+    fn is_animating(&self, _now: Instant) -> bool {
+        !self.settled()
+    }
+
+    fn advance(&mut self, value: f32, now: Instant, motion: Motion) -> bool {
+        let previous = self.value();
+        self.follow(value, now, motion);
+        self.value() != previous
+    }
 }
 
 impl<I> Program for Animation<I>
@@ -228,12 +254,12 @@ where
                 }
 
                 *instant = *redraw;
-                animation.go(self.value, *instant);
+                let changed = animation.advance(self.value, *instant, shell.motion());
 
                 let is_animating = animation.is_animating(*instant);
                 let just_finished = was_animating && !is_animating;
 
-                if is_animating || just_finished {
+                if is_animating || just_finished || changed {
                     let size = *size;
 
                     let mut new = (self.view)(animation, *instant);
@@ -253,7 +279,9 @@ where
                             .layout(&mut tree.children[0], renderer, &self.last_limits);
                     }
 
-                    shell.request_redraw();
+                    if is_animating {
+                        shell.request_redraw();
+                    }
                 }
 
                 if just_finished && let Some(on_finish) = &self.on_finish {
@@ -317,9 +345,15 @@ where
         let mut should_reset = ShouldReset(false);
         operation.custom(self.id.as_ref(), layout.bounds(), &mut should_reset);
 
+        let state = tree.state.downcast_mut::<State<P>>();
         if should_reset.0 {
-            tree.state.downcast_mut::<State<P>>().should_reset = true;
+            state.should_reset = true;
         }
+        operation.custom(
+            self.id.as_ref(),
+            layout.bounds(),
+            &mut crate::motion::Active(state.animation.is_animating(state.instant)),
+        );
 
         self.element
             .operate(&mut tree.children[0], layout, viewport, renderer, operation);

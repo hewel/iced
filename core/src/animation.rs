@@ -1,7 +1,51 @@
 //! Animate your applications.
+pub mod spring;
+pub use spring::Spring;
+
 use crate::time::{Duration, Instant};
 
 pub use lilt::{Easing, FloatRepresentable as Float, Interpolable};
+
+thread_local! {
+    static SYSTEM_REDUCED_MOTION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Returns the desktop preference reported to the current UI thread.
+/// Defaults to false if the host does not supply a preference.
+pub fn reduced_motion() -> bool {
+    SYSTEM_REDUCED_MOTION.get()
+}
+
+/// Updates the desktop preference on the current UI thread. Returns whether
+/// it changed, so the host can wake any windows with active animations.
+pub fn set_system_reduced_motion(reduced: bool) -> bool {
+    SYSTEM_REDUCED_MOTION.replace(reduced) != reduced
+}
+
+/// Motion preferences passed down a widget tree during event handling.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion {
+    /// Overrides the physics of descendant springs, if supplied.
+    pub spring: Option<spring::Physics>,
+    /// Settle motion immediately instead of scheduling further frames.
+    pub reduced_motion: bool,
+    /// Presented origin of the nearest position-animating ancestor. Nested
+    /// participants track displacements relative to this origin.
+    pub origin: crate::Vector,
+    /// Accumulated travel of sliding pages, excluded from shared elements.
+    pub slide: crate::Vector,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            spring: None,
+            reduced_motion: reduced_motion(),
+            origin: crate::Vector::ZERO,
+            slide: crate::Vector::ZERO,
+        }
+    }
+}
 
 /// The animation of some particular state.
 ///

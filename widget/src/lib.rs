@@ -30,6 +30,7 @@ pub mod glass;
 pub mod grid;
 pub mod keyed;
 pub mod lazy;
+pub mod motion;
 pub mod opaque;
 pub mod overlay;
 pub mod pane_grid;
@@ -60,6 +61,7 @@ pub use backdrop::backdrop;
 pub use glass::glass;
 pub use helpers::*;
 pub use modal::modal;
+pub use motion::{layout_group, motion, motion_config, replace, spring};
 
 #[doc(no_inline)]
 pub use backdrop::Backdrop;

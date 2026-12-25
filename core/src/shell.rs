@@ -16,6 +16,7 @@ use std::vec;
 /// [`Widget`]: crate::Widget
 #[derive(Debug)]
 pub struct Shell<'a, Message> {
+    motion: crate::animation::Motion,
     window: &'a dyn Window,
     bus: &'a mut Bus<Message>,
     waker: Waker,
@@ -49,6 +50,7 @@ impl<'a, Message> Shell<'a, Message> {
     /// Creates a new [`Shell`] with the provided buffer of messages.
     pub fn new(window: &'a dyn Window, waker: Waker, bus: &'a mut Bus<Message>) -> Self {
         Self {
+            motion: crate::animation::Motion::default(),
             window,
             bus,
             waker,
@@ -68,7 +70,20 @@ impl<'a, Message> Shell<'a, Message> {
     where
         'a: 'b,
     {
-        Shell::new(self.window, self.waker.clone(), bus)
+        let mut local = Shell::new(self.window, self.waker.clone(), bus);
+        local.motion = self.motion;
+        local
+    }
+
+    /// Returns the motion preferences inherited by the current widget.
+    pub fn motion(&self) -> crate::animation::Motion {
+        self.motion
+    }
+
+    /// Sets motion preferences, returning the previous preferences to restore
+    /// after updating a subtree.
+    pub fn replace_motion(&mut self, motion: crate::animation::Motion) -> crate::animation::Motion {
+        std::mem::replace(&mut self.motion, motion)
     }
 
     /// Returns the [`Window`] of the [`Shell`].

@@ -543,24 +543,32 @@ async fn run_instance<P, C, F, Fut>(
             mundy::ColorScheme::Dark => theme::Mode::Dark,
         };
 
+        let interest = mundy::Interest::ColorScheme | mundy::Interest::ReducedMotion;
         runtime.run(
-            mundy::Preferences::stream(mundy::Interest::ColorScheme)
-                .map(move |preferences| {
-                    Action::System(system::Action::NotifyTheme(to_mode(
-                        preferences.color_scheme,
-                    )))
+            mundy::Preferences::stream(interest)
+                .flat_map(move |preferences| {
+                    futures::futures::stream::iter([
+                        Action::System(system::Action::NotifyReducedMotion(
+                            preferences.reduced_motion == mundy::ReducedMotion::Reduce,
+                        )),
+                        Action::System(system::Action::NotifyTheme(to_mode(
+                            preferences.color_scheme,
+                        ))),
+                    ])
                 })
                 .boxed(),
         );
 
         runtime
             .enter(|| {
-                mundy::Preferences::once_blocking(
-                    mundy::Interest::ColorScheme,
-                    core::time::Duration::from_millis(200),
-                )
+                mundy::Preferences::once_blocking(interest, core::time::Duration::from_millis(200))
             })
-            .map(|preferences| to_mode(preferences.color_scheme))
+            .map(|preferences| {
+                let _ = core::animation::set_system_reduced_motion(
+                    preferences.reduced_motion == mundy::ReducedMotion::Reduce,
+                );
+                to_mode(preferences.color_scheme)
+            })
             .unwrap_or_default()
     };
 
@@ -1691,6 +1699,13 @@ fn run_action<'a, P, C, F, Fut>(
             }
             system::Action::GetTheme(channel) => {
                 let _ = channel.send(*system_theme);
+            }
+            system::Action::NotifyReducedMotion(reduced) => {
+                if core::animation::set_system_reduced_motion(reduced) {
+                    for (_, window) in window_manager.iter_mut() {
+                        window.raw.request_redraw();
+                    }
+                }
             }
             system::Action::NotifyTheme(mode) => {
                 if mode != *system_theme {

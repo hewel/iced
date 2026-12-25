@@ -528,6 +528,7 @@ pub mod advanced;
 
 pub use crate::core::alignment;
 pub use crate::core::animation;
+pub use crate::core::animation::Spring;
 pub use crate::core::blur;
 pub use crate::core::border;
 pub use crate::core::color;
