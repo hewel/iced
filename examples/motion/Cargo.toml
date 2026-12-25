@@ -1,0 +1,11 @@
+[package]
+name = "motion"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+iced.workspace = true
+
+[lints]
+workspace = true
