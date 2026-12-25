@@ -4,7 +4,7 @@ use crate::{Backdrop, backdrop};
 
 /// Blurs the lower scene before drawing a modal's content and dimming layer.
 ///
-/// Compose this as a later child of [`crate::stack`]. The content should include
+/// Compose this as a later child of [`crate::stack()`]. The content should include
 /// your full-window scrim, dismissal handling, and dialog. Layout, events,
 /// operations, and overlays are delegated unchanged; later toasts remain crisp.
 /// Lower-scene changes remain live on every rendered frame.

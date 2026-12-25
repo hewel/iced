@@ -306,7 +306,7 @@ impl Scene {
         }
         let input: &[[u8; 4]] = target.pixels();
         if self.quality_index == self.quality.len() {
-            self.quality.push(Default::default());
+            self.quality.push(crate::graphics::glass::QualityState::default());
         }
         let source_key =
             matches!(backdrop.quality, crate::core::glass::Quality::Adaptive).then(|| {

@@ -8,7 +8,7 @@ use crate::core::{self, Background, Blur, Event, Length, Rectangle, Shell, Size,
 
 /// Blurs the previously drawn scene behind `content`.
 ///
-/// Place this after the background in a [`crate::stack`]. The background can
+/// Place this after the background in a [`crate::stack()`]. The background can
 /// contain scrolling widgets, images, video, or custom shader output. Every
 /// rendered frame uses the current lower scene. Foreground content is drawn
 /// after the blur and tint and remains crisp, as do later stack children.
@@ -135,7 +135,7 @@ where
                 border_radius: self.border_radius,
                 border_smoothing: self.border_smoothing,
                 optics: None,
-                quality: Default::default(),
+                quality: core::glass::Quality::default(),
             });
             if let Some(tint) = self.tint {
                 renderer.fill_quad(

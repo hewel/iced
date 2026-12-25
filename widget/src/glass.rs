@@ -1,7 +1,7 @@
 //! Experimental glass surfaces with live backdrop optics and interaction feedback.
 //!
 //! This is iced's composition API, not an emulation of another UI toolkit.
-//! Put a glass surface after its background in a [`crate::stack`]. Its child
+//! Put a glass surface after its background in a [`crate::stack()`]. Its child
 //! provides layout and interaction; the material only changes drawing.
 use crate::core::border;
 use crate::core::layout;
