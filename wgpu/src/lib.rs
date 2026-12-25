@@ -33,6 +33,7 @@ mod blur;
 mod buffer;
 mod color;
 mod engine;
+mod group;
 mod nudge;
 mod quad;
 mod queue;
@@ -78,6 +79,7 @@ pub struct Renderer {
     settings: renderer::Settings,
 
     layers: layer::Stack,
+    groups: group::Groups,
     scale: Option<renderer::Scale>,
 
     quad: quad::State,
@@ -103,6 +105,7 @@ impl Renderer {
         Self {
             settings,
             layers: layer::Stack::new(),
+            groups: group::Groups::default(),
             scale: None,
 
             quad: quad::State::new(),
@@ -458,7 +461,9 @@ impl Renderer {
         } else {
             None
         };
-        let frame = intermediate.as_ref().unwrap_or(frame);
+        let root = intermediate.as_ref().unwrap_or(frame);
+        let mut active;
+        let mut frame = root;
         let mut prefix = if scene {
             blur::fingerprint(&(
                 size,
@@ -518,6 +523,45 @@ impl Renderer {
         let scale = Transformation::scale(scale_factor);
 
         for layer in self.layers.iter() {
+            if let Some(op) = &layer.group {
+                let _ = ManuallyDrop::into_inner(render_pass);
+                cacheable = false;
+                let state = self.scene_blur.get_or_insert_with(|| {
+                    blur::Scene::new(&self.engine.device, self.engine.format, self.engine.backend)
+                });
+                let clip = physical_bounds
+                    .intersection(&(layer.bounds * scale_factor))
+                    .unwrap_or_default();
+                active = self.groups.apply(
+                    &self.engine,
+                    encoder,
+                    root,
+                    state,
+                    size,
+                    clip,
+                    op.clone().transform(scale),
+                );
+                frame = &active;
+                let load = if matches!(op, renderer::Group::Begin) {
+                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                } else {
+                    wgpu::LoadOp::Load
+                };
+                render_pass =
+                    ManuallyDrop::new(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("iced group boundary"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: frame,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load,
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        ..wgpu::RenderPassDescriptor::default()
+                    }));
+            }
             if let Some(mut backdrop) = layer.backdrop_blur {
                 let _ = ManuallyDrop::into_inner(render_pass);
                 backdrop.bounds = if backdrop.bounds == Rectangle::INFINITE {
@@ -930,6 +974,11 @@ impl core::Renderer for Renderer {
         }
         statistics
     }
+    fn group(&mut self, operation: renderer::Group) {
+        let (layer, transform) = self.layers.barrier();
+        layer.group = Some(operation.transform(transform));
+    }
+
     fn start_layer(&mut self, bounds: Rectangle) {
         self.layers.push_clip(bounds);
     }
@@ -982,6 +1031,7 @@ impl core::Renderer for Renderer {
 
     fn reset(&mut self, new_bounds: Rectangle) {
         self.layers.reset(new_bounds);
+        self.groups.trim();
     }
 
     fn settings(&self) -> renderer::Settings {

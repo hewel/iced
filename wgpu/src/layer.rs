@@ -16,6 +16,7 @@ pub type Stack = layer::Stack<Layer>;
 #[derive(Debug)]
 pub struct Layer {
     pub bounds: Rectangle,
+    pub group: Option<core::renderer::Group>,
     pub backdrop_blur: Option<renderer::Backdrop>,
     pub quads: quad::Batch,
     pub triangles: triangle::Batch,
@@ -28,7 +29,8 @@ pub struct Layer {
 
 impl Layer {
     pub fn is_empty(&self) -> bool {
-        self.backdrop_blur.is_none()
+        self.group.is_none()
+            && self.backdrop_blur.is_none()
             && self.quads.is_empty()
             && self.triangles.is_empty()
             && self.primitives.is_empty()
@@ -329,7 +331,7 @@ impl Layer {
 
 impl graphics::Layer for Layer {
     fn is_barrier(&self) -> bool {
-        self.backdrop_blur.is_some()
+        self.group.is_some() || self.backdrop_blur.is_some()
     }
     fn with_bounds(bounds: Rectangle) -> Self {
         Self {
@@ -353,6 +355,7 @@ impl graphics::Layer for Layer {
 
     fn reset(&mut self) {
         self.bounds = Rectangle::INFINITE;
+        self.group = None;
         self.backdrop_blur = None;
 
         self.quads.clear();
@@ -425,6 +428,7 @@ impl Default for Layer {
     fn default() -> Self {
         Self {
             bounds: Rectangle::INFINITE,
+            group: None,
             backdrop_blur: None,
             quads: quad::Batch::default(),
             triangles: triangle::Batch::default(),

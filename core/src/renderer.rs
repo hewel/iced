@@ -1,4 +1,7 @@
 //! Write your own renderer.
+mod group;
+pub use group::{Group, Snapshot};
+
 #[cfg(debug_assertions)]
 mod null;
 
@@ -34,6 +37,10 @@ pub trait Renderer: 'static {
     fn blur_statistics(&self) -> BlurStatistics {
         BlurStatistics::default()
     }
+
+    /// Records an isolated compositing operation. Renderers without group
+    /// support draw only the live contents at full opacity.
+    fn group(&mut self, _operation: Group) {}
 
     /// Starts recording a new layer.
     fn start_layer(&mut self, bounds: Rectangle);

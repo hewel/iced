@@ -15,6 +15,7 @@ pub type Stack = layer::Stack<Layer>;
 #[derive(Debug, Clone)]
 pub struct Layer {
     pub bounds: Rectangle,
+    pub group: Option<core::renderer::Group>,
     pub backdrop_blur: Option<core::renderer::Backdrop>,
     pub quads: Vec<(Quad, Background)>,
     #[cfg(feature = "geometry")]
@@ -235,7 +236,13 @@ impl Layer {
     }
 
     pub fn damage(previous: &Self, current: &Self, scale_factor: f32) -> Vec<Rectangle> {
-        if previous.bounds != current.bounds || previous.backdrop_blur != current.backdrop_blur {
+        // An isolated group must have complete pixels even when only part
+        // of its parent was damaged. Paint can also change behind a stable ID.
+        if previous.group.is_some()
+            || current.group.is_some()
+            || previous.bounds != current.bounds
+            || previous.backdrop_blur != current.backdrop_blur
+        {
             return vec![previous.bounds, current.bounds];
         }
 
@@ -358,6 +365,7 @@ impl Default for Layer {
     fn default() -> Self {
         Self {
             bounds: Rectangle::INFINITE,
+            group: None,
             backdrop_blur: None,
             quads: Vec::new(),
             #[cfg(feature = "geometry")]
@@ -370,7 +378,7 @@ impl Default for Layer {
 
 impl graphics::Layer for Layer {
     fn is_barrier(&self) -> bool {
-        self.backdrop_blur.is_some()
+        self.group.is_some() || self.backdrop_blur.is_some()
     }
 
     fn with_bounds(bounds: Rectangle) -> Self {
@@ -392,6 +400,7 @@ impl graphics::Layer for Layer {
 
     fn reset(&mut self) {
         self.bounds = Rectangle::INFINITE;
+        self.group = None;
         self.backdrop_blur = None;
 
         self.quads.clear();

@@ -6,6 +6,7 @@ use iced_graphics::core;
 
 mod blur;
 mod engine;
+mod group;
 mod layer;
 mod text;
 
@@ -37,6 +38,7 @@ const ACCURACY: f64 = 0.1;
 pub struct Renderer {
     settings: renderer::Settings,
     layers: layer::Stack,
+    groups: group::Groups,
     scene_blur: blur::Scene,
     text: text::Pipeline,
     #[cfg(feature = "image")]
@@ -51,6 +53,7 @@ impl Renderer {
         Self {
             settings,
             layers: layer::Stack::new(),
+            groups: group::Groups::default(),
             scene_blur: blur::Scene::default(),
             text: text::Pipeline::new(),
             #[cfg(feature = "image")]
@@ -102,6 +105,20 @@ impl Renderer {
 
         for layer in self.layers.iter() {
             let layer_clip = layer.bounds * scale_factor;
+            if let Some(op) = &layer.group {
+                segment.materialize(&mut target);
+                self.groups.apply(
+                    op.clone().transform(scale_transform),
+                    buffer,
+                    viewport.physical_size(),
+                    layer_clip,
+                );
+                target = engine::PixelTarget::new(
+                    target_width,
+                    target_height,
+                    self.groups.pixels(buffer),
+                );
+            }
 
             if let Some(backdrop) = layer.backdrop_blur {
                 segment.materialize(&mut target);
@@ -574,6 +591,11 @@ impl core::Renderer for Renderer {
         }
     }
 
+    fn group(&mut self, operation: renderer::Group) {
+        let (layer, transform) = self.layers.barrier();
+        layer.group = Some(operation.transform(transform));
+    }
+
     fn start_layer(&mut self, bounds: Rectangle) {
         self.layers.push_clip(bounds);
     }
@@ -618,6 +640,7 @@ impl core::Renderer for Renderer {
 
     fn reset(&mut self, new_bounds: Rectangle) {
         self.layers.reset(new_bounds);
+        self.groups.trim();
     }
 
     fn settings(&self) -> renderer::Settings {

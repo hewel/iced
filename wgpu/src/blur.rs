@@ -199,6 +199,19 @@ impl Pipeline {
         }
     }
     pub fn target(&self, device: &wgpu::Device, size: [u32; 2]) -> Target {
+        self.create_target(device, size, wgpu::TextureUsages::empty())
+    }
+
+    pub fn group_target(&self, device: &wgpu::Device, size: [u32; 2]) -> Target {
+        self.create_target(device, size, wgpu::TextureUsages::COPY_SRC)
+    }
+
+    fn create_target(
+        &self,
+        device: &wgpu::Device,
+        size: [u32; 2],
+        extra: wgpu::TextureUsages,
+    ) -> Target {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("blur target"),
             size: wgpu::Extent3d {
@@ -210,7 +223,9 @@ impl Pipeline {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: self.format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | extra,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor {

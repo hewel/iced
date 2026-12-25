@@ -17,6 +17,7 @@ pub mod compositor;
 pub mod damage;
 pub mod glass;
 pub mod gradient;
+pub mod group;
 pub mod image;
 pub mod layer;
 pub mod mesh;

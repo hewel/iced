@@ -55,6 +55,10 @@ where
         delegate!(self, renderer, renderer.fill_quad(quad, background.into()));
     }
 
+    fn group(&mut self, operation: renderer::Group) {
+        delegate!(self, renderer, renderer.group(operation));
+    }
+
     fn start_layer(&mut self, bounds: Rectangle) {
         delegate!(self, renderer, renderer.start_layer(bounds));
     }
